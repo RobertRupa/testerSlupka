@@ -28,7 +28,5 @@ void display_init()
     gfx->fillScreen(0x001F);
     gfx->setRotation(2);
     gfx->setCursor(10, 10);
-    gfx->println("SSD1283A OK");
-
-    digitalWrite(TFT_BL, LOW);
+    gfx->println("Konatsu.pl");
 }

@@ -2,8 +2,8 @@
 
 enum Screen {
     SCREEN_HOME,
-    SCREEN_MENU,
-    SCREEN_INFO
+    SCREEN_INPUTS,
+    SCREEN_OUTPUTS
 };
 
 void ui_init();

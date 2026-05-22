@@ -5,6 +5,7 @@
 extern Arduino_GFX *gfx;
 
 Screen current = SCREEN_HOME;
+int current_output = 0;
 
 bool static_drawn = false;
 int last_value = -1;
@@ -12,29 +13,33 @@ int fake_value = 0;
 
 // --------- SCREENS ---------
 
-void draw_home()
+void draw_screen_home()
 {
     gfx->fillScreen(0x0000);
-    gfx->setCursor(10,10);
+    gfx->setCursor(0,10);
+    gfx->println("MIOKEY TESTER");
+    gfx->setCursor(10,30);
+    gfx->println("i2c status:");
+
+
+}
+
+void draw_screen_inputs()
+{
+    gfx->fillScreen(0x0000);
+    gfx->setCursor(0,10);
     gfx->println("MIOKEY TESTER");
     gfx->setCursor(10,30);
     gfx->println("Inputs:");
-
-    
 }
 
-void draw_menu()
+void draw_screen_outputs()
 {
     gfx->fillScreen(0x0000);
-    gfx->setCursor(10,10);
-    gfx->println("MENU");
-}
-
-void draw_info()
-{
-    gfx->fillScreen(0x0000);
-    gfx->setCursor(10,10);
-    gfx->println("INFO");
+    gfx->setCursor(0,10);
+    gfx->println("MIOKEY TESTER");
+    gfx->setCursor(10,30);
+    gfx->println("Output" + String(current_output));
 }
 
 // --------- UPDATE DYNAMIC ---------
@@ -69,22 +74,25 @@ void ui_update()
     // -------- INPUT (screen switching) --------
 
     if (button_clicked(BTN1)) {
-        current = SCREEN_HOME;
+        current_output++;
+        if (current_output >= 16) current_output = 0;
         static_drawn = false;
     }
 
     if (button_clicked(BTN2)) {
-        current = SCREEN_MENU;
+        current_output--;
+        if (current_output <= 0) current_output = 16;
         static_drawn = false;
     }
 
     if (button_clicked(BTN3)) {
-        current = SCREEN_INFO;
+        current = SCREEN_INPUTS;
         static_drawn = false;
     }
 
     if (button_clicked(BTN4)) {
-        digitalWrite(21, !digitalRead(21)); // toggle backlight
+        current = SCREEN_OUTPUTS;
+        static_drawn = false;
     }
 
     // -------- STATIC DRAW (only on change) --------
@@ -93,9 +101,9 @@ void ui_update()
     {
         switch(current)
         {
-            case SCREEN_HOME: draw_home(); break;
-            case SCREEN_MENU: draw_menu(); break;
-            case SCREEN_INFO: draw_info(); break;
+            case SCREEN_HOME: draw_screen_home(); break;
+            case SCREEN_INPUTS: draw_screen_inputs(); break;
+            case SCREEN_OUTPUTS: draw_screen_outputs(); break;
         }
 
         static_drawn = true;
