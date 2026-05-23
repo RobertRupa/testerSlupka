@@ -128,7 +128,8 @@ void update_outputs_dynamic()
     {
         gfx->fillRect(85, 20, 12, 8, RGB565_BLACK);
         gfx->setCursor(85, 20);
-        if (current_output == 14) {
+        bool output_state = ((pcf_outputs >> current_output) & 1) != 0;
+        if (output_state) {
             gfx->fillRect(85, 20, 12, 8, RGB565_LIGHTGREEN);
             gfx->setTextColor(RGB565_BLACK);
         } else {
