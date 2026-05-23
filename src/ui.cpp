@@ -6,13 +6,15 @@ extern Arduino_GFX *gfx;
 
 Screen current = SCREEN_HOME;
 int current_output = 0;
+int current_adr = 1;
 
 bool static_drawn = false;
-int last_value = -1;
+int last_i2cAdr_value, last_current_output_value = 0;
 int fake_value = 0;
 // 16 input boolean states (demo). True -> green, False -> red
 bool inputs_state[16] = { true, false, true, false, true, false, true, false,
                            true, false, true, false, true, false, true, false };
+const uint8_t i2cAdr[3] = { 0x20, 0x21, 0x22 };
 
 // Color constants
 const uint16_t COLOR_ON = 0x07E0;   // green
@@ -26,9 +28,7 @@ void draw_screen_home()
 {
     gfx->fillScreen(0x0000);
     gfx->setCursor(0,10);
-    gfx->println("MIOKEY TESTER: status");
-
-
+    gfx->println("MIOKEY TESTER: i2c");
 }
 
 void draw_screen_inputs()
@@ -79,22 +79,39 @@ void draw_screen_outputs()
     gfx->fillScreen(0x0000);
     gfx->setCursor(0,10);
     gfx->println("MIOKEY TESTER: Outputs");
+    gfx->setCursor(0,30);
+    gfx->println("Testing output " + String(current_output));
+    gfx->setCursor(0,50);
+    gfx->println("Blinking colour every 1s with toggling output pin");
 }
 
 // --------- UPDATE DYNAMIC ---------
 
 void update_home_dynamic()
 {
-    fake_value++;
-
-    if (fake_value != last_value)
+    if (current_adr != last_i2cAdr_value)
     {
         gfx->fillRect(10, 50, 120, 20, 0x0000);
         gfx->setCursor(10, 50);
-        gfx->print("Val: ");
-        gfx->println(fake_value);
+        gfx->print("i2c adr: ");
+        gfx->print(i2cAdr[current_adr], HEX);
+        gfx->setCursor(0, 80);
+        gfx->println("HEX: " + String(i2cAdr[current_adr], HEX));
 
-        last_value = fake_value;
+        last_i2cAdr_value = current_adr;
+    }
+}
+
+void update_outputs_dynamic()
+{
+    if (current_output != last_current_output_value)
+    {
+        gfx->fillRect(10, 50, 120, 20, 0x0000);
+        gfx->setCursor(10, 50);
+        gfx->print("Testing output: ");
+        gfx->println(String(current_output));
+
+        last_current_output_value = current_output;
     }
 }
 
@@ -113,25 +130,39 @@ void ui_update()
     // -------- INPUT (screen switching) --------
 
     if (button_clicked(BTN1)) {
-        current_output++;
-        if (current_output >= 16) current_output = 0;
-        static_drawn = false;
+        if (current == SCREEN_HOME) {
+            current_adr++;
+            if (current_adr <= 0) current_adr = 2;
+        }
+        if (current == SCREEN_INPUTS) {
+            current_output++;
+            if (current_output >= 2) current_output = 0;
+        }
+        static_drawn = true;
     }
 
     if (button_clicked(BTN2)) {
-        current_output--;
-        if (current_output <= 0) current_output = 16;
+        if (current == SCREEN_HOME) {
+            current_adr--;
+            if (current_adr <= 0) current_adr = 16;
+        }
+        if (current == SCREEN_INPUTS) {
+            current_output--;
+            if (current_output <= 0) current_output = 16;
+        }
         static_drawn = false;
     }
 
     if (button_clicked(BTN3)) {
         current = SCREEN_INPUTS;
         static_drawn = false;
+        static_drawn = true;
     }
 
     if (button_clicked(BTN4)) {
         current = SCREEN_OUTPUTS;
         static_drawn = false;
+        static_drawn = true;
     }
 
     // -------- STATIC DRAW (only on change) --------
@@ -153,5 +184,9 @@ void ui_update()
     if (current == SCREEN_HOME)
     {
         update_home_dynamic();
+    }
+    if (current == SCREEN_OUTPUTS)
+    {
+        update_outputs_dynamic();
     }
 }
