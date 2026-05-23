@@ -6,10 +6,11 @@ extern Arduino_GFX *gfx;
 
 Screen current = SCREEN_HOME;
 int current_output = 0;
-int current_adr = 1;
+int current_adr = 0;
 
 bool static_drawn = false;
-int last_i2cAdr_value, last_current_output_value = 0;
+int last_i2cAdr_value = -1;
+int last_current_output_value = -1;
 int fake_value = 0;
 // 16 input boolean states (demo). True -> green, False -> red
 bool inputs_state[16] = { true, false, true, false, true, false, true, false,
@@ -27,6 +28,8 @@ const uint16_t COLOR_TEXT = 0x0000; // black
 void draw_screen_home()
 {
     gfx->fillScreen(0x0000);
+    gfx->setTextColor(COLOR_BORDER);
+    gfx->setTextSize(1);
     gfx->setCursor(0,10);
     gfx->println("MIOKEY TESTER: i2c");
 }
@@ -34,6 +37,8 @@ void draw_screen_home()
 void draw_screen_inputs()
 {
     gfx->fillScreen(0x0000);
+    gfx->setTextColor(COLOR_BORDER);
+    gfx->setTextSize(1);
     gfx->setCursor(0,10);
     gfx->println("MIOKEY TESTER: Inputs");
 
@@ -77,8 +82,10 @@ void draw_screen_inputs()
 void draw_screen_outputs()
 {
     gfx->fillScreen(0x0000);
+    gfx->setTextColor(COLOR_BORDER);
+    gfx->setTextSize(1);
     gfx->setCursor(0,10);
-    gfx->println("MIOKEY TESTER: Outputs");
+    gfx->println("MIOKEY TESTER: Output");
     gfx->setCursor(0,30);
     gfx->println("Testing output " + String(current_output));
     gfx->setCursor(0,50);
@@ -91,12 +98,11 @@ void update_home_dynamic()
 {
     if (current_adr != last_i2cAdr_value)
     {
-        gfx->fillRect(10, 50, 120, 20, 0x0000);
-        gfx->setCursor(10, 50);
+        gfx->fillRect(0, 20, 240, 30, 0x0000);
+        gfx->setTextColor(COLOR_BORDER);
+        gfx->setCursor(0, 20);
         gfx->print("i2c adr: ");
-        gfx->print(i2cAdr[current_adr], HEX);
-        gfx->setCursor(0, 80);
-        gfx->println("HEX: " + String(i2cAdr[current_adr], HEX));
+        gfx->println(String(i2cAdr[current_adr], HEX));
 
         last_i2cAdr_value = current_adr;
     }
@@ -106,9 +112,14 @@ void update_outputs_dynamic()
 {
     if (current_output != last_current_output_value)
     {
-        gfx->fillRect(10, 50, 120, 20, 0x0000);
-        gfx->setCursor(10, 50);
+        gfx->fillRect(10, 20, 120, 20, 0x0000);
+        gfx->setCursor(10, 20);
         gfx->print("Testing output: ");
+        if (current_output == 1) {
+            gfx->setTextColor(RGB565_GREEN);
+        } else {
+            gfx->setTextColor(RGB565_WHITE);
+        }
         gfx->println(String(current_output));
 
         last_current_output_value = current_output;
@@ -127,42 +138,66 @@ void ui_init()
 
 void ui_update()
 {
+    Screen previous_screen = current;
+    static bool btn3_was_pressed = false;
+    static bool btn3_had_long_action = false;
+    static uint32_t btn3_press_time = 0;
+    const uint32_t BTN3_LONG_MS = 1000;
+
     // -------- INPUT (screen switching) --------
 
     if (button_clicked(BTN1)) {
         if (current == SCREEN_HOME) {
             current_adr++;
-            if (current_adr <= 0) current_adr = 2;
+            if (current_adr >= 3) current_adr = 0;
         }
         if (current == SCREEN_INPUTS) {
             current_output++;
-            if (current_output >= 2) current_output = 0;
+            if (current_output >= 16) current_output = 0;
+            static_drawn = false;
         }
-        static_drawn = true;
     }
 
     if (button_clicked(BTN2)) {
         if (current == SCREEN_HOME) {
             current_adr--;
-            if (current_adr <= 0) current_adr = 16;
+            if (current_adr < 0) current_adr = 2;
         }
         if (current == SCREEN_INPUTS) {
             current_output--;
-            if (current_output <= 0) current_output = 16;
+            if (current_output < 0) current_output = 15;
+            static_drawn = false;
         }
-        static_drawn = false;
     }
 
-    if (button_clicked(BTN3)) {
-        current = SCREEN_INPUTS;
-        static_drawn = false;
-        static_drawn = true;
+    bool btn3_pressed = button_pressed(BTN3);
+    if (btn3_pressed) {
+        if (!btn3_was_pressed) {
+            btn3_was_pressed = true;
+            btn3_press_time = millis();
+            btn3_had_long_action = false;
+        } else if (!btn3_had_long_action && (millis() - btn3_press_time) >= BTN3_LONG_MS) {
+            current = SCREEN_HOME;
+            btn3_had_long_action = true;
+            static_drawn = false;
+        }
+    } else if (btn3_was_pressed) {
+        uint32_t held = millis() - btn3_press_time;
+        if (!btn3_had_long_action && held < BTN3_LONG_MS) {
+            current = SCREEN_INPUTS;
+            static_drawn = false;
+        }
+        btn3_was_pressed = false;
+        btn3_had_long_action = false;
     }
 
     if (button_clicked(BTN4)) {
         current = SCREEN_OUTPUTS;
         static_drawn = false;
-        static_drawn = true;
+    }
+
+    if (current != previous_screen) {
+        static_drawn = false;
     }
 
     // -------- STATIC DRAW (only on change) --------
