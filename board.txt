@@ -1,0 +1,15 @@
+ALL OFF
+I2C device found at 0x21
+I2C device found at 0xA1
+
+JP2 ON
+I2C device found at 0x23
+I2C device found at 0xA3
+
+JP4 ON
+I2C device found at 0x25
+I2C device found at 0xA5
+
+JP2 AND JP4 OFF
+I2C device found at 0x27
+I2C device found at 0xA7

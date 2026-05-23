@@ -2,6 +2,8 @@
 
 bool pcf8575_init()
 {
+    Wire.setSDA(4);
+    Wire.setSCL(5);
     Wire.begin();
     return true;
 }
