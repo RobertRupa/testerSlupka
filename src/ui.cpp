@@ -13,6 +13,7 @@ bool static_drawn = false;
 int last_i2cAdr_value = -1;
 int last_i2c_status = -1;
 int last_current_output_value = -1;
+int last_output_bit_state = -1;
 int fake_value = 0;
 bool i2c_connected = false;
 uint16_t pcf_outputs = 0xFFFF;
@@ -21,8 +22,8 @@ bool pcf_outputs_initialized = false;
 bool inputs_state[16] = { true, false, true, false, true, false, true, false,
                            true, false, true, false, true, false, true, false };
 bool last_inputs_state[16] = { false };
-const uint8_t i2cAdr[16] = { 0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27,
-                              0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0xA6, 0xA7 };
+const uint8_t i2cAdr[16] = { 0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27};
+const int I2C_ADR_COUNT = sizeof(i2cAdr) / sizeof(i2cAdr[0]);
 
 // Color constants
 const uint16_t COLOR_ON = 0x07E0;   // green
@@ -132,11 +133,10 @@ void draw_screen_outputs()
     gfx->fillScreen(0x0000);
     gfx->setTextColor(COLOR_BORDER);
     gfx->setTextSize(1);
-    gfx->setCursor(0,10);
-    gfx->println("MIOKEY TESTER: Output");
-    gfx->fillRect(0, 20, 130, 20, 0x0000);
-    gfx->setCursor(0, 20);
-    gfx->print("Testing output: ");
+    gfx->setCursor(0, 5);
+    gfx->println("MIOKEY TESTER");
+    gfx->setCursor(0, 15);
+    gfx->println("Output:");
 }
 
 // --------- UPDATE DYNAMIC ---------
@@ -167,20 +167,48 @@ void update_home_dynamic()
 
 void update_outputs_dynamic()
 {
-    if (current_output != last_current_output_value)
+    // Check if current output changed OR if the bit state of current output changed
+    int current_bit_state = ((pcf_outputs >> current_output) & 1) != 0 ? 1 : 0;
+    
+    if (current_output != last_current_output_value || current_bit_state != last_output_bit_state)
     {
-        gfx->fillRect(85, 20, 12, 8, RGB565_BLACK);
-        gfx->setCursor(85, 20);
+        // LCD is 130x130, with ~30px for header, leaving ~100px for display
+        const int SCREEN_WIDTH = 130;
+        const int SCREEN_HEIGHT = 130;
+        const int HEADER_HEIGHT = 30;
+        const int BOX_SIZE = 70;
+        
+        // Center the box horizontally and vertically in available space
+        int box_x = (SCREEN_WIDTH - BOX_SIZE) / 2;
+        int box_y = HEADER_HEIGHT + (SCREEN_HEIGHT - HEADER_HEIGHT - BOX_SIZE) / 2;
+        
+        // Clear display area
+        gfx->fillRect(0, HEADER_HEIGHT, SCREEN_WIDTH, SCREEN_HEIGHT - HEADER_HEIGHT, 0x0000);
+        
+        // Get output state and draw colored box
         bool output_state = ((pcf_outputs >> current_output) & 1) != 0;
-        if (output_state) {
-            gfx->fillRect(85, 20, 12, 8, RGB565_LIGHTGREEN);
-            gfx->setTextColor(RGB565_BLACK);
-        } else {
-            gfx->setTextColor(RGB565_WHITE);
-        }
-        gfx->println(String(current_output));
+        uint16_t fillColor = output_state ? COLOR_ON : COLOR_OFF;
+        
+        gfx->fillRect(box_x, box_y, BOX_SIZE, BOX_SIZE, fillColor);
+        gfx->drawRect(box_x, box_y, BOX_SIZE, BOX_SIZE, COLOR_BORDER);
+        
+        // Draw number centered in the box
+        gfx->setTextSize(6);
+        gfx->setTextColor(COLOR_TEXT);
+        String outputStr = String(current_output + 1);
+        
+        // For text size 6: ~18px per digit width, ~24px height
+        int charWidth = 18;
+        int charHeight = 24;
+        int textWidth = outputStr.length() * charWidth;
+        int textX = box_x + (BOX_SIZE - textWidth) / 2;
+        int textY = box_y + (BOX_SIZE - charHeight) / 2;
+        
+        gfx->setCursor(textX-10, textY-10);
+        gfx->print(outputStr);  // Use print instead of println
 
         last_current_output_value = current_output;
+        last_output_bit_state = current_bit_state;
     }
 }
 
@@ -204,7 +232,7 @@ void ui_tick()
     static uint32_t last_tick = 0;
     uint32_t now = millis();
 
-    if (now - last_tick >= 1000)
+    if (now - last_tick >= 100)
     {
         last_tick = now;
         uint16_t pcf_state = 0;
@@ -228,6 +256,26 @@ void ui_tick()
                 pcf_outputs = pcf_state;
                 pcf_outputs_initialized = true;
             }
+            // Read current device state, toggle selected bit and write back.
+            uint16_t device_state = 0;
+            if (pcf8575_read(i2cAdr[current_adr], device_state)) {
+                uint16_t new_state = device_state ^ (1u << current_output);
+                bool ok = pcf8575_write(i2cAdr[current_adr], new_state);
+                Serial.print("PCF write to 0x");
+                if (i2cAdr[current_adr] < 16) Serial.print('0');
+                Serial.print(i2cAdr[current_adr], HEX);
+                Serial.print(" -> 0x"); Serial.print(new_state, HEX);
+                Serial.print(" ok="); Serial.println(ok ? "1" : "0");
+                if (ok) {
+                    pcf_outputs = new_state;
+                    pcf_outputs_initialized = true;
+                    for (int i = 0; i < 16; i++) {
+                        inputs_state[i] = (new_state >> i) & 0x01;
+                    }
+                }
+            } else {
+                Serial.println("PCF read before write failed");
+            }
         }
     }
 }
@@ -237,7 +285,7 @@ void ui_tick()
 void ui_init()
 {
     static_drawn = false;
-    current = SCREEN_HOME;
+    current = SCREEN_OUTPUTS;
 }
 
 // --------- MAIN LOOP ---------
@@ -255,7 +303,7 @@ void ui_update()
     if (button_clicked(BTN1)) {
         if (current == SCREEN_HOME) {
             current_adr++;
-            if (current_adr >= 3) current_adr = 0;
+            if (current_adr >= I2C_ADR_COUNT) current_adr = 0;
             static_drawn = false;
             refresh_i2c_connection();
         }
@@ -272,7 +320,7 @@ void ui_update()
     if (button_clicked(BTN2)) {
         if (current == SCREEN_HOME) {
             current_adr--;
-            if (current_adr < 0) current_adr = 2;
+            if (current_adr < 0) current_adr = I2C_ADR_COUNT - 1;
             static_drawn = false;
             refresh_i2c_connection();
         }
