@@ -1,6 +1,7 @@
 #include "ui.h"
 #include "display.h"
 #include "input.h"
+#include "pcf8575.h"
 
 extern Arduino_GFX *gfx;
 
@@ -10,8 +11,12 @@ int current_adr = 0;
 
 bool static_drawn = false;
 int last_i2cAdr_value = -1;
+int last_i2c_status = -1;
 int last_current_output_value = -1;
 int fake_value = 0;
+bool i2c_connected = false;
+uint16_t pcf_outputs = 0xFFFF;
+bool pcf_outputs_initialized = false;
 // 16 input boolean states (demo). True -> green, False -> red
 bool inputs_state[16] = { true, false, true, false, true, false, true, false,
                            true, false, true, false, true, false, true, false };
@@ -86,25 +91,34 @@ void draw_screen_outputs()
     gfx->setTextSize(1);
     gfx->setCursor(0,10);
     gfx->println("MIOKEY TESTER: Output");
-    gfx->setCursor(0,30);
-    gfx->println("Testing output " + String(current_output));
-    gfx->setCursor(0,50);
-    gfx->println("Blinking colour every 1s with toggling output pin");
+    gfx->fillRect(0, 20, 130, 20, 0x0000);
+    gfx->setCursor(0, 20);
+    gfx->print("Testing output: ");
 }
 
 // --------- UPDATE DYNAMIC ---------
 
 void update_home_dynamic()
 {
-    if (current_adr != last_i2cAdr_value)
+    int status = i2c_connected ? 1 : 0;
+
+    if (current_adr != last_i2cAdr_value || status != last_i2c_status)
     {
-        gfx->fillRect(0, 20, 240, 30, 0x0000);
+        gfx->fillRect(0, 20, 240, 40, 0x0000);
         gfx->setTextColor(COLOR_BORDER);
         gfx->setCursor(0, 20);
         gfx->print("i2c adr: ");
         gfx->println(String(i2cAdr[current_adr], HEX));
 
+        gfx->setCursor(0, 35);
+        if (i2c_connected) {
+            gfx->println("I2C: OK");
+        } else {
+            gfx->println("I2C: ERROR");
+        }
+
         last_i2cAdr_value = current_adr;
+        last_i2c_status = status;
     }
 }
 
@@ -112,17 +126,47 @@ void update_outputs_dynamic()
 {
     if (current_output != last_current_output_value)
     {
-        gfx->fillRect(10, 20, 120, 20, 0x0000);
-        gfx->setCursor(10, 20);
-        gfx->print("Testing output: ");
-        if (current_output == 1) {
-            gfx->setTextColor(RGB565_GREEN);
+        gfx->fillRect(85, 20, 12, 8, RGB565_BLACK);
+        gfx->setCursor(85, 20);
+        if (current_output == 14) {
+            gfx->fillRect(85, 20, 12, 8, RGB565_LIGHTGREEN);
+            gfx->setTextColor(RGB565_BLACK);
         } else {
             gfx->setTextColor(RGB565_WHITE);
         }
         gfx->println(String(current_output));
 
         last_current_output_value = current_output;
+    }
+}
+
+void ui_tick()
+{
+    static uint32_t last_tick = 0;
+    uint32_t now = millis();
+
+    if (now - last_tick >= 1000)
+    {
+        last_tick = now;
+        uint16_t pcf_state = 0;
+
+        i2c_connected = pcf8575_read(i2cAdr[current_adr], pcf_state);
+        if (i2c_connected) {
+            for (int i = 0; i < 16; i++) {
+                inputs_state[i] = (pcf_state >> i) & 0x01;
+            }
+
+            if (!pcf_outputs_initialized) {
+                pcf_outputs = pcf_state;
+                pcf_outputs_initialized = true;
+            }
+        }
+
+        if (current == SCREEN_OUTPUTS) {
+            uint16_t mask = (uint16_t)(1u << current_output);
+            pcf_outputs ^= mask;
+            pcf8575_write(i2cAdr[current_adr], pcf_outputs);
+        }
     }
 }
 
@@ -150,8 +194,9 @@ void ui_update()
         if (current == SCREEN_HOME) {
             current_adr++;
             if (current_adr >= 3) current_adr = 0;
+            static_drawn = false;
         }
-        if (current == SCREEN_INPUTS) {
+        if (current == SCREEN_INPUTS || current == SCREEN_OUTPUTS) {
             current_output++;
             if (current_output >= 16) current_output = 0;
             static_drawn = false;
@@ -162,8 +207,9 @@ void ui_update()
         if (current == SCREEN_HOME) {
             current_adr--;
             if (current_adr < 0) current_adr = 2;
+            static_drawn = false;
         }
-        if (current == SCREEN_INPUTS) {
+        if (current == SCREEN_INPUTS || current == SCREEN_OUTPUTS) {
             current_output--;
             if (current_output < 0) current_output = 15;
             static_drawn = false;

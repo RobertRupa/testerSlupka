@@ -8,6 +8,7 @@ enum Screen {
 
 void ui_init();
 void ui_update();
+void ui_tick();
 
 void drawStaticUI();
 void updateValuesOnly();
